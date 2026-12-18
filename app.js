@@ -100,6 +100,7 @@ analyzeButton.addEventListener("click", async () => {
   if (!selectedFile) return;
   analyzeButton.disabled = true;
   analyzeButton.querySelector("span").textContent = "Analyzing...";
+  analyzeButton.setAttribute("aria-busy", "true");
   const started = performance.now();
 
   await new Promise(resolve => setTimeout(resolve, 750));
@@ -109,6 +110,7 @@ analyzeButton.addEventListener("click", async () => {
 
   analyzeButton.disabled = false;
   analyzeButton.querySelector("span").textContent = "Analyze again";
+  analyzeButton.removeAttribute("aria-busy");
 });
 
 function analyzeImage(img) {
