@@ -86,7 +86,7 @@ function resetWorkspace() {
   uploadPrompt.hidden = false;
   previewWrap.hidden = true;
   analyzeButton.disabled = true;
-  analyzeButton.querySelector("span").textContent = "Analyze image";
+  analyzeButton.querySelector("span").textContent = "Show demo analysis";
   resetButton.hidden = true;
   uploadError.hidden = true;
   emptyState.hidden = false;
@@ -109,7 +109,7 @@ analyzeButton.addEventListener("click", async () => {
   showResults(analysis, performance.now() - started);
 
   analyzeButton.disabled = false;
-  analyzeButton.querySelector("span").textContent = "Analyze again";
+  analyzeButton.querySelector("span").textContent = "Show demo analysis again";
   analyzeButton.removeAttribute("aria-busy");
 });
 
@@ -171,9 +171,9 @@ function analyzeImage(img) {
     coverage: `${Math.min(99, Math.round(darkRatio * 220))}%`,
     markers,
     observations: [
-      `Localized dark regions detected: ${markers.length || "none"}`,
-      `Stain/color pattern score: ${stainScore > .45 ? "elevated" : "low"}`,
-      `Image contrast is ${contrast > 28 ? "adequate" : "limited"} for screening`
+        `Dark regions highlighted: ${markers.length || "none"}`,
+        `Color and texture cue: ${stainScore > .45 ? "more noticeable" : "subtle"}`,
+        `Image contrast looks ${contrast > 28 ? "clear" : "limited"}`
     ]
   };
 }
@@ -260,8 +260,8 @@ function showResults(analysis, elapsed) {
   emptyState.hidden = true;
   results.hidden = false;
   document.getElementById("resultTitle").textContent = analysis.positive
-    ? "Possible parasite patterns"
-    : "No clear parasite pattern";
+    ? "Patterns worth a closer look"
+    : "No obvious regions flagged";
   document.getElementById("scoreValue").textContent = `${analysis.confidence}%`;
   document.getElementById("scoreRing").style.setProperty("--score", `${analysis.confidence * 3.6}deg`);
   document.getElementById("patternCount").textContent = analysis.patternCount;

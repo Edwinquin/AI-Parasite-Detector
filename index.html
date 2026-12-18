@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI Parasite Detector</title>
+  <meta name="theme-color" content="#f5f8ff">
+  <meta name="description" content="A microscopy image screening demo. Not for clinical diagnosis.">
+  <title>Parasight — Microscopy Screening Demo</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -15,19 +17,26 @@
         </div>
         <div>
           <h1>Parasight AI</h1>
-          <p>Parasite screening workspace</p>
+          <p>Microscopy screening demo</p>
         </div>
       </div>
-      <div class="status" title="This is a local browser demonstration, not a clinical model"><span></span> Demo model ready</div>
+        <div class="status" title="This demo processes images in your browser"><span></span> Demo · runs in your browser</div>
     </header>
 
-    <section class="workspace">
+      <section class="intro">
+        <span class="eyebrow">A SIMPLE MICROSCOPY WORKSPACE</span>
+        <h2>A clearer first look at your images.</h2>
+        <p>Upload a microscopy image to see a quick, illustrative screening result. Images and results stay in your browser; no database or saved history is connected.</p>
+      </section>
+
+      <section class="workspace" aria-label="Microscopy image screening">
       <aside class="panel input-panel">
         <div class="panel-heading">
           <div>
-            <span class="step">01</span>
-            <h2>Image input</h2>
+              <span class="step">1</span>
+              <h2>Choose an image</h2>
           </div>
+            <span class="panel-hint">PNG, JPG or WEBP</span>
         </div>
 
         <label id="dropzone" class="dropzone" for="fileInput">
@@ -36,9 +45,9 @@
             <div class="upload-icon">
               <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
             </div>
-            <strong>Drop microscopy image here</strong>
-            <span>or click to browse</span>
-            <small>PNG, JPG or WEBP · 20 MB max</small>
+            <strong>Drag an image here</strong>
+            <span>or <span class="browse-link">browse files</span></span>
+            <small>Maximum file size: 20 MB</small>
           </div>
           <div id="imagePreviewWrap" class="preview-wrap" hidden>
             <img id="imagePreview" alt="Uploaded microscopy image">
@@ -47,20 +56,24 @@
         </label>
 
         <button id="analyzeButton" class="analyze-button" disabled>
-          <span>Analyze image</span>
+          <span>Show demo analysis</span>
           <svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
         </button>
-        <button id="resetButton" class="reset-button" type="button" hidden>Remove image</button>
+        <button id="resetButton" class="reset-button" type="button" hidden>Choose a different image</button>
         <p id="uploadError" class="upload-error" role="alert" hidden></p>
+        <p class="privacy-note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+          <span>Your image is processed on this device. It is not uploaded or saved.</span>
+        </p>
       </aside>
 
       <section class="panel results-panel">
         <div class="panel-heading">
           <div>
-            <span class="step">02</span>
-            <h2>Analysis</h2>
+            <span class="step">2</span>
+            <h2>Your results</h2>
           </div>
-          <span id="analysisTime" class="analysis-time">Waiting for image</span>
+          <span id="analysisTime" class="analysis-time">Ready when you are</span>
         </div>
 
         <div id="emptyState" class="empty-state">
@@ -71,47 +84,47 @@
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2"/></svg>
             </div>
           </div>
-          <h3>Ready to inspect</h3>
-          <p>1. Upload an image<br>2. Click Analyze image<br>3. Review the demonstration findings</p>
+          <h3>Your results will appear here</h3>
+          <p>Choose an image, then select <strong>Show demo analysis</strong> to get started.</p>
         </div>
 
         <div id="results" class="results" hidden>
           <div class="classification">
             <div>
-              <span class="label">SCREENING RESULT</span>
+              <span class="label">ILLUSTRATIVE SCREENING RESULT</span>
               <h3 id="resultTitle">Analysis pending</h3>
             </div>
             <div class="score-ring" id="scoreRing">
-              <div><strong id="scoreValue">0%</strong><span>confidence</span></div>
+              <div><strong id="scoreValue">0%</strong><span>demo score</span></div>
             </div>
           </div>
 
           <div class="metrics">
             <div class="metric">
-              <span>Detected patterns</span>
+              <span>Regions highlighted</span>
               <strong id="patternCount">0</strong>
             </div>
             <div class="metric">
-              <span>Image quality</span>
+              <span>Contrast check</span>
               <strong id="qualityValue">—</strong>
             </div>
             <div class="metric">
-              <span>Coverage</span>
+              <span>Dark-area estimate</span>
               <strong id="coverageValue">—</strong>
             </div>
           </div>
 
           <div class="explanation">
             <div class="explanation-heading">
-              <span>Key observations</span>
-              <span class="demo-tag">DEMO MODEL</span>
+              <span>What the demo noticed</span>
+              <span class="demo-tag">NOT A DIAGNOSIS</span>
             </div>
             <ul id="observations"></ul>
           </div>
 
           <div class="notice">
             <svg viewBox="0 0 24 24"><path d="M12 8v4m0 4h.01M10.3 3.6 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.6a2 2 0 0 0-3.4 0z"/></svg>
-            <p><strong>Research prototype only.</strong> Not for clinical diagnosis. Validate all findings with a trained, approved model and qualified microscopy professional.</p>
+            <p><strong>For demonstration only.</strong> This uses simple image heuristics, not a trained diagnostic model. Do not use these results for medical decisions.</p>
           </div>
         </div>
       </section>
