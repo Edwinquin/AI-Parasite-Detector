@@ -10,8 +10,67 @@ const results = document.getElementById("results");
 const analysisTime = document.getElementById("analysisTime");
 const resetButton = document.getElementById("resetButton");
 const uploadError = document.getElementById("uploadError");
+const historyList = document.getElementById("historyList");
+const historyEmpty = document.getElementById("historyEmpty");
+const historyCount = document.getElementById("historyCount");
+const historyError = document.getElementById("historyError");
 let selectedFile = null;
+let selectedRecordId = null;
 let lastMarkers = [];
+let historyObjectUrls = [];
+
+const database = new Promise((resolve, reject) => {
+  if (!window.indexedDB) {
+    reject(new Error("This browser does not support local image storage."));
+    return;
+  }
+  const request = indexedDB.open("parasight-local-images", 1);
+  request.onupgradeneeded = () => {
+    const store = request.result.createObjectStore("images", { keyPath: "id" });
+    store.createIndex("createdAt", "createdAt");
+  };
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error || new Error("Database could not be opened."));
+  request.onblocked = () => reject(new Error("Database upgrade is blocked by another open tab."));
+});
+
+function storeRecord(record) {
+  return database.then(db => new Promise((resolve, reject) => {
+    const transaction = db.transaction("images", "readwrite");
+    transaction.objectStore("images").put(record);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error("Image could not be saved."));
+    transaction.onabort = () => reject(transaction.error || new Error("Image save was cancelled."));
+  }));
+}
+
+function readRecords() {
+  return database.then(db => new Promise((resolve, reject) => {
+    const request = db.transaction("images").objectStore("images").getAll();
+    request.onsuccess = () => resolve(request.result.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    request.onerror = () => reject(request.error || new Error("Saved images could not be loaded."));
+  }));
+}
+
+function readRecord(id) {
+  return database.then(db => new Promise((resolve, reject) => {
+    const request = db.transaction("images").objectStore("images").get(id);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Saved image could not be opened."));
+  }));
+}
+
+function removeRecord(id) {
+  return database.then(db => new Promise((resolve, reject) => {
+    const transaction = db.transaction("images", "readwrite");
+    transaction.objectStore("images").delete(id);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error("Saved image could not be deleted."));
+    transaction.onabort = () => reject(transaction.error || new Error("Image deletion was cancelled."));
+  }));
+}
+
+loadHistory();
 
 ["dragenter", "dragover"].forEach(name => {
   dropzone.addEventListener(name, event => {
@@ -50,21 +109,64 @@ function loadFile(file) {
     showUploadError("Please choose an image smaller than 20 MB.");
     return;
   }
+  displayImage(file, crypto.randomUUID(), true);
+}
+
+function displayImage(file, recordId, shouldSave, savedRecord = null) {
   selectedFile = file;
+  selectedRecordId = recordId;
+  uploadError.hidden = true;
+  analyzeButton.disabled = true;
   const reader = new FileReader();
-  reader.onerror = () => showUploadError("The image could not be read.");
+  reader.onerror = () => {
+    if (selectedRecordId === recordId) showUploadError("The image could not be read.");
+  };
+  imagePreview.onerror = () => {
+    if (selectedRecordId === recordId) showUploadError("The image could not be displayed.");
+  };
   reader.onload = event => {
-    imagePreview.onload = () => {
+    if (selectedRecordId !== recordId) return;
+    imagePreview.onload = async () => {
+      if (selectedRecordId !== recordId) return;
       uploadPrompt.hidden = true;
       previewWrap.hidden = false;
-      analyzeButton.disabled = false;
       resetButton.hidden = false;
-      emptyState.hidden = false;
-      results.hidden = true;
       overlay.width = imagePreview.clientWidth;
       overlay.height = imagePreview.clientHeight;
       lastMarkers = [];
       fileInput.value = "";
+      if (savedRecord?.analysis) {
+        await drawMarkers(savedRecord.analysis.markers);
+        showResults(savedRecord.analysis, savedRecord.elapsed || 0);
+      } else {
+        emptyState.hidden = false;
+        results.hidden = true;
+        analysisTime.textContent = "Waiting for image";
+      }
+      analyzeButton.querySelector("span").textContent = savedRecord?.analysis
+        ? "Analyze image again"
+        : "Analyze image";
+      if (shouldSave) {
+        const record = {
+          id: recordId,
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          image: file,
+          createdAt: new Date().toISOString(),
+          analysis: null,
+          elapsed: null
+        };
+        try {
+          await storeRecord(record);
+          await loadHistory();
+        } catch (error) {
+          if (selectedRecordId === recordId) {
+            showUploadError(`Image loaded, but could not be saved: ${error.message}`);
+          }
+        }
+      }
+      if (selectedRecordId === recordId) analyzeButton.disabled = false;
     };
     imagePreview.src = event.target.result;
   };
@@ -76,17 +178,101 @@ function showUploadError(message) {
   uploadError.hidden = false;
 }
 
+async function loadHistory() {
+  historyError.hidden = true;
+  try {
+    const records = await readRecords();
+    historyObjectUrls.forEach(url => URL.revokeObjectURL(url));
+    historyObjectUrls = [];
+    historyList.replaceChildren();
+    historyCount.textContent = `${records.length} ${records.length === 1 ? "image" : "images"}`;
+    historyEmpty.hidden = records.length > 0;
+
+    for (const record of records) {
+      const item = document.createElement("article");
+      item.className = "history-item";
+
+      const openButton = document.createElement("button");
+      openButton.type = "button";
+      openButton.className = "history-open";
+      openButton.dataset.action = "open";
+      openButton.dataset.id = record.id;
+      openButton.setAttribute("aria-label", `Open ${record.name}`);
+
+      const thumbnail = document.createElement("img");
+      thumbnail.alt = "";
+      const imageUrl = URL.createObjectURL(record.image);
+      historyObjectUrls.push(imageUrl);
+      thumbnail.src = imageUrl;
+      openButton.append(thumbnail);
+
+      const details = document.createElement("span");
+      details.className = "history-details";
+      const name = document.createElement("strong");
+      name.textContent = record.name;
+      const metadata = document.createElement("small");
+      const savedDate = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short"
+      }).format(new Date(record.createdAt));
+      metadata.textContent = `${savedDate} · ${record.analysis ? "Analyzed" : "Not analyzed"}`;
+      details.append(name, metadata);
+      openButton.append(details);
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "history-delete";
+      deleteButton.dataset.action = "delete";
+      deleteButton.dataset.id = record.id;
+      deleteButton.textContent = "Delete";
+      deleteButton.setAttribute("aria-label", `Delete ${record.name} from saved images`);
+
+      item.append(openButton, deleteButton);
+      historyList.append(item);
+    }
+  } catch (error) {
+    historyError.textContent = `Saved images could not be loaded: ${error.message}`;
+    historyError.hidden = false;
+  }
+}
+
+historyList.addEventListener("click", async event => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  const { action, id } = button.dataset;
+  historyError.hidden = true;
+
+  try {
+    if (action === "delete") {
+      await removeRecord(id);
+      if (selectedRecordId === id) selectedRecordId = null;
+      await loadHistory();
+      return;
+    }
+
+    const record = await readRecord(id);
+    if (!record) throw new Error("This saved image no longer exists.");
+    const file = new File([record.image], record.name, { type: record.type });
+    uploadError.hidden = true;
+    displayImage(file, record.id, false, record);
+  } catch (error) {
+    historyError.textContent = `Saved image could not be ${action === "delete" ? "deleted" : "opened"}: ${error.message}`;
+    historyError.hidden = false;
+  }
+});
+
 resetButton.addEventListener("click", resetWorkspace);
 
 function resetWorkspace() {
   selectedFile = null;
+  selectedRecordId = null;
   lastMarkers = [];
   fileInput.value = "";
   imagePreview.removeAttribute("src");
   uploadPrompt.hidden = false;
   previewWrap.hidden = true;
   analyzeButton.disabled = true;
-  analyzeButton.querySelector("span").textContent = "Show demo analysis";
+  analyzeButton.querySelector("span").textContent = "Analyze image";
   resetButton.hidden = true;
   uploadError.hidden = true;
   emptyState.hidden = false;
@@ -98,19 +284,38 @@ function resetWorkspace() {
 
 analyzeButton.addEventListener("click", async () => {
   if (!selectedFile) return;
+  uploadError.hidden = true;
   analyzeButton.disabled = true;
   analyzeButton.querySelector("span").textContent = "Analyzing...";
   analyzeButton.setAttribute("aria-busy", "true");
   const started = performance.now();
 
-  await new Promise(resolve => setTimeout(resolve, 750));
-  const analysis = analyzeImage(imagePreview);
-  await drawMarkers(analysis.markers);
-  showResults(analysis, performance.now() - started);
-
-  analyzeButton.disabled = false;
-  analyzeButton.querySelector("span").textContent = "Show demo analysis again";
-  analyzeButton.removeAttribute("aria-busy");
+  try {
+    await new Promise(resolve => setTimeout(resolve, 750));
+    const analysis = analyzeImage(imagePreview);
+    const elapsed = performance.now() - started;
+    await drawMarkers(analysis.markers);
+    showResults(analysis, elapsed);
+    if (selectedRecordId) {
+      try {
+        const record = await readRecord(selectedRecordId);
+        if (!record) throw new Error("The image is no longer in saved history.");
+        record.analysis = analysis;
+        record.elapsed = elapsed;
+        record.analyzedAt = new Date().toISOString();
+        await storeRecord(record);
+        await loadHistory();
+      } catch (error) {
+        showUploadError(`Results are shown, but could not be saved: ${error.message}`);
+      }
+    }
+  } catch (error) {
+    showUploadError(`Image analysis could not be completed: ${error.message}`);
+  } finally {
+    analyzeButton.disabled = false;
+    analyzeButton.querySelector("span").textContent = "Analyze image again";
+    analyzeButton.removeAttribute("aria-busy");
+  }
 });
 
 function analyzeImage(img) {
